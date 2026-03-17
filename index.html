@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Octane 디스플레이스먼트 & 나무 노드 워크플로우 | 저녁반 0317</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --grad1: #56ab2f;
+      --grad2: #3d7a1a;
+      --grad3: #a8e063;
+      --wood1: #8B5E3C;
+      --wood2: #5C3317;
+      --accent: #f5c842;
+      --card-bg: #ffffff;
+      --body-bg: #f4f9f0;
+      --text-dark: #1a2010;
+      --text-mid: #4a5a3a;
+      --text-light: #8aaa6a;
+      --shadow: 0 8px 32px rgba(86,171,47,0.13);
+      --shadow-hover: 0 20px 60px rgba(86,171,47,0.26);
+      --radius: 20px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Noto Sans KR', sans-serif; background: var(--body-bg); color: var(--text-dark); overflow-x: hidden; }
+
+    /* ── RIPPLE ── */
+    .ripple-container { position: relative; overflow: hidden; cursor: pointer; }
+    .ripple { position: absolute; border-radius: 50%; transform: scale(0); animation: rippleAnim 0.6s linear; background: rgba(255,255,255,0.35); pointer-events: none; }
+    @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
+
+    /* ── HERO ── */
+    .hero {
+      background: linear-gradient(135deg, #56ab2f 0%, #3d7a1a 40%, #8B5E3C 100%);
+      min-height: 340px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center; padding: 60px 24px 80px;
+      position: relative; overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.04'%3E%3Cpath d='M0 0h40v40H0zm40 40h40v40H40z'/%3E%3C/g%3E%3C/svg%3E");
+    }
+    .hero-badge { background: rgba(255,255,255,0.18); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.3); color: #fff; padding: 6px 20px; border-radius: 50px; font-size: 13px; font-weight: 500; margin-bottom: 20px; letter-spacing: 1px; }
+    .hero h1 { font-size: clamp(2rem,6vw,3.6rem); font-weight: 900; color: #fff; line-height: 1.15; text-shadow: 0 4px 20px rgba(0,0,0,0.25); margin-bottom: 16px; }
+    .hero h1 span { color: var(--accent); }
+    .hero p { color: rgba(255,255,255,0.88); font-size: clamp(14px,2.5vw,17px); font-weight: 300; max-width: 560px; }
+    .hero-wave { position: absolute; bottom: -2px; left: 0; right: 0; }
+
+    /* ── NAV ── */
+    .nav-wrap { background: #fff; box-shadow: 0 2px 20px rgba(86,171,47,0.12); position: sticky; top: 0; z-index: 100; }
+    .nav { max-width: 1100px; margin: 0 auto; display: flex; overflow-x: auto; scrollbar-width: none; padding: 0 16px; }
+    .nav::-webkit-scrollbar { display: none; }
+    .nav a { display: flex; align-items: center; gap: 6px; padding: 14px 16px; font-size: 13px; font-weight: 500; color: var(--text-mid); text-decoration: none; white-space: nowrap; border-bottom: 3px solid transparent; transition: all 0.2s; }
+    .nav a:hover { color: var(--grad1); border-bottom-color: var(--grad1); background: rgba(86,171,47,0.05); }
+
+    /* ── MAIN ── */
+    .main { max-width: 1100px; margin: 0 auto; padding: 48px 20px 80px; }
+
+    /* ── SECTION HEADER ── */
+    .section-header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; margin-top: 56px; }
+    .section-header:first-child { margin-top: 0; }
+    .section-num { width: 44px; height: 44px; background: linear-gradient(135deg, var(--grad1), var(--grad2)); border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; font-weight: 900; flex-shrink: 0; box-shadow: 0 4px 16px rgba(86,171,47,0.35); }
+    .section-title { font-size: clamp(18px,3vw,24px); font-weight: 700; color: var(--text-dark); }
+    .section-title small { display: block; font-size: 13px; font-weight: 400; color: var(--text-light); margin-top: 2px; }
+
+    /* ── CARD ── */
+    .card { background: var(--card-bg); border-radius: var(--radius); padding: 28px 30px; box-shadow: var(--shadow); transition: transform 0.3s, box-shadow 0.3s; margin-bottom: 16px; }
+    .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-hover); }
+
+    /* ── GRID ── */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+
+    /* ── KBD ── */
+    kbd { display: inline-flex; align-items: center; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; background: #fff; color: var(--grad2); border: 1.5px solid rgba(86,171,47,0.35); border-radius: 7px; padding: 3px 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); white-space: nowrap; }
+
+    /* ── NODE FLOW ── */
+    .node-flow { display: flex; align-items: center; gap: 0; flex-wrap: wrap; margin: 20px 0; }
+    .node-box {
+      background: linear-gradient(135deg, #fff, #f4f9f0);
+      border: 2px solid rgba(86,171,47,0.3); border-radius: 14px;
+      padding: 14px 20px; text-align: center; min-width: 140px;
+      font-size: 13px; font-weight: 700; color: var(--text-dark);
+      box-shadow: 0 4px 14px rgba(86,171,47,0.1);
+      transition: all 0.25s; cursor: pointer; flex: 1 1 130px;
+    }
+    .node-box:hover { background: linear-gradient(135deg, var(--grad1), var(--grad2)); color: #fff; border-color: transparent; transform: translateY(-4px); box-shadow: 0 12px 30px rgba(86,171,47,0.3); }
+    .node-box:hover .node-sub { color: rgba(255,255,255,0.8); }
+    .node-sub { font-size: 11px; font-weight: 400; color: var(--text-light); margin-top: 4px; font-family: 'JetBrains Mono', monospace; }
+    .node-arrow { font-size: 22px; color: var(--grad1); padding: 0 8px; flex-shrink: 0; }
+
+    /* ── WARN CARD ── */
+    .warn-card { background: linear-gradient(135deg, #fff5f5, #ffe8e8); border: 2px solid #ff9999; border-radius: 16px; padding: 20px 24px; }
+    .warn-card h4 { font-size: 14px; font-weight: 700; color: #c0392b; margin-bottom: 8px; }
+    .warn-card p { font-size: 13px; color: #922b21; line-height: 1.8; }
+
+    /* ── HIGHLIGHT / TIP / INFO ── */
+    .highlight-box { background: linear-gradient(135deg, #fff9e6, #fff3cc); border: 2px solid var(--accent); border-radius: 16px; padding: 22px 26px; position: relative; overflow: hidden; }
+    .highlight-box::before { content: '⚡'; position: absolute; right: 20px; top: 16px; font-size: 40px; opacity: 0.12; }
+    .highlight-box h4 { font-size: 15px; font-weight: 700; color: #7a5c00; margin-bottom: 10px; }
+    .highlight-box p, .highlight-box li { font-size: 14px; color: #8a6500; line-height: 1.85; }
+    .highlight-box ul { padding-left: 18px; }
+
+    .tip-box { background: linear-gradient(135deg, #eafaf1, #d5f5e3); border: 1.5px solid rgba(39,174,96,0.3); border-radius: 16px; padding: 20px 24px; margin-top: 14px; }
+    .tip-box h4 { font-size: 14px; font-weight: 700; color: #1e8449; margin-bottom: 8px; }
+    .tip-box p, .tip-box li { font-size: 13px; color: #196f3d; line-height: 1.8; }
+    .tip-box ul { padding-left: 16px; }
+
+    .info-box { background: linear-gradient(135deg, #e8f4fd, #dceefb); border: 1.5px solid rgba(66,153,225,0.3); border-radius: 16px; padding: 20px 24px; }
+    .info-box h4 { font-size: 14px; font-weight: 700; color: #1a5276; margin-bottom: 8px; }
+    .info-box p, .info-box li { font-size: 13px; color: #1f618d; line-height: 1.8; }
+    .info-box ul { padding-left: 16px; }
+
+    /* ── GRADIENT BAR ── */
+    .grad-bar-wrap { background: #fff; border-radius: var(--radius); padding: 26px 30px; box-shadow: var(--shadow); margin-bottom: 16px; }
+    .grad-bar { height: 40px; border-radius: 50px; background: linear-gradient(90deg, #000 0%, #555 40%, #aaa 70%, #fff 100%); border: 2px solid rgba(0,0,0,0.08); box-shadow: inset 0 2px 8px rgba(0,0,0,0.12); }
+    .grad-markers { display: flex; justify-content: space-between; margin-top: 10px; padding: 0 4px; }
+    .grad-markers span { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; color: var(--text-mid); }
+    .grad-labels { display: flex; justify-content: space-between; padding: 0 4px; margin-top: 4px; }
+    .grad-labels span { font-size: 12px; color: var(--text-light); }
+
+    /* ── OCTANE GRADIENT DEMO ── */
+    .oct-grad-demo { display: flex; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+    .oct-grad-item { flex: 1 1 180px; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.1); transition: transform 0.25s; cursor: pointer; }
+    .oct-grad-item:hover { transform: scale(1.04); }
+    .oct-grad-bar { height: 60px; }
+    .oct-grad-label { background: #fff; padding: 10px 14px; font-size: 12px; font-weight: 600; color: var(--text-mid); }
+
+    /* ── WORKFLOW STEPS ── */
+    .workflow { display: flex; flex-direction: column; gap: 0; }
+    .wf-step {
+      display: flex; gap: 0; position: relative;
+    }
+    .wf-step:not(:last-child) .wf-line { width: 2px; background: linear-gradient(to bottom, var(--grad1), var(--grad3)); position: absolute; left: 21px; top: 48px; bottom: -20px; }
+    .wf-left { display: flex; flex-direction: column; align-items: center; margin-right: 20px; flex-shrink: 0; padding-top: 4px; }
+    .wf-dot { width: 44px; height: 44px; background: linear-gradient(135deg, var(--grad1), var(--grad2)); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; font-weight: 900; box-shadow: 0 4px 16px rgba(86,171,47,0.4); flex-shrink: 0; z-index: 1; position: relative; }
+    .wf-connector { width: 2px; flex: 1; background: linear-gradient(to bottom, var(--grad1), rgba(86,171,47,0.2)); min-height: 24px; }
+    .wf-content { background: #fff; border-radius: 16px; padding: 22px 24px; box-shadow: var(--shadow); flex: 1; margin-bottom: 20px; transition: all 0.3s; cursor: pointer; }
+    .wf-content:hover { transform: translateX(6px); box-shadow: var(--shadow-hover); }
+    .wf-title { font-size: 17px; font-weight: 700; color: var(--text-dark); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+    .wf-desc { font-size: 13px; color: var(--text-mid); line-height: 1.8; }
+    .wf-desc ul { padding-left: 16px; }
+    .wf-desc li { margin-bottom: 4px; }
+    .wf-tag { display: inline-block; background: linear-gradient(135deg, var(--grad1), var(--grad2)); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 50px; margin-left: 8px; vertical-align: middle; }
+    .wf-sub-note { margin-top: 10px; padding: 10px 14px; background: #f4f9f0; border-radius: 10px; font-size: 12px; color: var(--text-mid); line-height: 1.7; border-left: 3px solid var(--grad1); }
+
+    /* ── AO VISUAL ── */
+    .ao-card { border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
+    .ao-demo { height: 100px; background: linear-gradient(135deg, #2c2c2c 0%, #555 30%, #888 60%, #ccc 85%, #fff 100%); display: flex; align-items: center; justify-content: center; }
+    .ao-demo span { color: #fff; font-weight: 700; font-size: 14px; text-shadow: 0 1px 4px rgba(0,0,0,0.5); }
+    .ao-body { background: #fff; padding: 18px 20px; }
+    .ao-body p { font-size: 13px; color: var(--text-mid); line-height: 1.8; }
+
+    /* ── COLOR SECTION ── */
+    .color-card {
+      background: linear-gradient(135deg, var(--wood1), var(--wood2));
+      border-radius: var(--radius); padding: 32px; color: #fff; text-align: center; position: relative; overflow: hidden;
+    }
+    .color-card::before { content: '🎨'; position: absolute; right: 20px; bottom: 10px; font-size: 80px; opacity: 0.1; }
+    .color-card h3 { font-size: 22px; font-weight: 900; margin-bottom: 12px; }
+    .color-card p { font-size: 15px; opacity: 0.9; line-height: 1.8; max-width: 520px; margin: 0 auto; }
+    .color-note { margin-top: 18px; background: rgba(255,255,255,0.15); border-radius: 12px; padding: 14px 18px; font-size: 13px; opacity: 0.9; line-height: 1.7; }
+
+    /* ── SCROLL REVEAL ── */
+    .reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease, transform 0.6s ease; }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+
+    /* ── FOOTER ── */
+    .footer { background: var(--text-dark); color: rgba(255,255,255,0.6); text-align: center; padding: 32px 20px; font-size: 13px; line-height: 1.8; }
+    .footer span { color: #a8e063; font-weight: 700; }
+
+    @media (max-width: 600px) {
+      .hero { min-height: 260px; padding: 40px 20px 60px; }
+      .main { padding: 32px 14px 60px; }
+      .card, .grad-bar-wrap { padding: 20px 18px; }
+      .node-flow { flex-direction: column; align-items: flex-start; }
+      .node-arrow { transform: rotate(90deg); }
+      .wf-dot { width: 36px; height: 36px; font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- HERO -->
+<section class="hero ripple-container">
+  <div class="hero-badge">🌿 저녁반 · 2026년 3월 17일</div>
+  <h1>Octane <span>디스플레이스먼트</span><br>& <span>나무 노드</span> 워크플로우</h1>
+  <p>Displacement · AO · Octane Gradient · 컬러 · 나무 재질 노드 4단계</p>
+  <svg class="hero-wave" viewBox="0 0 1440 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M0,30 C360,60 1080,0 1440,30 L1440,60 L0,60 Z" fill="#f4f9f0"/>
+  </svg>
+</section>
+
+<!-- NAV -->
+<nav class="nav-wrap">
+  <div class="nav">
+    <a href="#displacement">🗻 Displacement</a>
+    <a href="#ao">🌑 AO</a>
+    <a href="#color">🎨 컬러</a>
+    <a href="#gradient">🌈 Octane Gradient</a>
+    <a href="#workflow">🪵 나무 노드 워크플로우</a>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<main class="main">
+
+  <!-- DISPLACEMENT -->
+  <div id="displacement" class="section-header reveal">
+    <div class="section-num">🗻</div>
+    <div class="section-title">Displacement (디스플레이스먼트) <small>실제로 지오메트리를 변형시키는 기능</small></div>
+  </div>
+
+  <div class="card reveal">
+    <p style="font-size:15px; color:var(--text-mid); line-height:1.9; margin-bottom:20px;">
+      Bump·Normal과 달리 디스플레이스먼트는 <strong>오브젝트 표면을 실제로 밀어내어 물리적으로 변형</strong>시킵니다.
+      흑백 이미지의 밝기 값(0~1)에 따라 표면이 올라오거나 내려가는 방식으로 동작합니다.
+    </p>
+
+    <div style="font-size:15px; font-weight:700; margin-bottom:14px; display:flex; align-items:center; gap:8px;">⚙️ 기본 노드 연결 구조</div>
+    <div class="node-flow">
+      <div class="node-box ripple-container">
+        🖼️ Image Texture
+        <div class="node-sub">흑백 디스플레이스 이미지</div>
+      </div>
+      <div class="node-arrow">→</div>
+      <div class="node-box ripple-container">
+        📦 Displacement Node
+        <div class="node-sub">높낮이 계산</div>
+      </div>
+      <div class="node-arrow">→</div>
+      <div class="node-box ripple-container">
+        🗻 Displacement 채널
+        <div class="node-sub">재질에 최종 적용</div>
+      </div>
+    </div>
+
+    <div style="font-size:15px; font-weight:700; margin-bottom:14px; margin-top:24px; display:flex; align-items:center; gap:8px;">🔗 노이즈·합성 사용 시 노드 구조</div>
+    <div class="node-flow">
+      <div class="node-box ripple-container">
+        🖼️ Image Texture<br><span style="font-size:11px; color:var(--text-light);">or Noise Node</span>
+        <div class="node-sub">여러 소스 합성</div>
+      </div>
+      <div class="node-arrow">→</div>
+      <div class="node-box ripple-container" style="border-color: rgba(232,93,4,0.4);">
+        🍞 Baking Texture Node
+        <div class="node-sub" style="color:#e85d04;">반드시 거쳐야 인식!</div>
+      </div>
+      <div class="node-arrow">→</div>
+      <div class="node-box ripple-container">
+        📦 Displacement Node
+        <div class="node-sub">높낮이 계산</div>
+      </div>
+      <div class="node-arrow">→</div>
+      <div class="node-box ripple-container">
+        🗻 Displacement 채널
+        <div class="node-sub">최종 적용</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="warn-card reveal">
+    <h4>⚠️ 중요! 다른 노드 사용 시 인식 불가</h4>
+    <p>이미지 텍스처 단독 사용 시엔 괜찮지만, <strong>노이즈나 다른 이미지와 합성해서 디스플레이스를 적용할 경우</strong>에는 반드시 <kbd>Baking Texture 노드</kbd>를 통해 최종 연결해줘야 정상적으로 인식됩니다!</p>
+  </div>
+
+  <div class="grid-2 reveal" style="margin-top:14px;">
+    <div class="card" style="margin-bottom:0; border-top: 4px solid var(--grad1);">
+      <div style="font-size:15px; font-weight:700; margin-bottom:12px;">📐 LOD (Level of Detail)</div>
+      <p style="font-size:13px; color:var(--text-mid); line-height:1.8;">
+        디스플레이스먼트의 <strong>해상도(디테일 정밀도)</strong>를 결정하는 수치입니다.<br>
+        값이 높을수록 표면 디테일이 정교하게 나타납니다.
+      </p>
+      <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="background:#f4f9f0; border-radius:10px; padding:10px 14px; text-align:center; flex:1 1 80px;">
+          <div style="font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:700; color:var(--grad2);">512</div>
+          <div style="font-size:11px; color:var(--text-light); margin-top:2px;">권장 최소</div>
+        </div>
+        <div style="background: linear-gradient(135deg,var(--grad1),var(--grad2)); border-radius:10px; padding:10px 14px; text-align:center; flex:1 1 80px;">
+          <div style="font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:700; color:#fff;">1024</div>
+          <div style="font-size:11px; color:rgba(255,255,255,0.8); margin-top:2px;">권장 최대</div>
+        </div>
+        <div style="background:#fff0f0; border-radius:10px; padding:10px 14px; text-align:center; flex:1 1 80px;">
+          <div style="font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:700; color:#c0392b;">2048+</div>
+          <div style="font-size:11px; color:#e74c3c; margin-top:2px;">사치 (사양 주의)</div>
+        </div>
+      </div>
+    </div>
+    <div class="tip-box" style="margin-top:0;">
+      <h4>💡 Displacement vs Bump vs Normal 차이</h4>
+      <ul>
+        <li><strong>Bump / Normal</strong> — 표면이 올록볼록해 보이는 <em>착시</em>. 실제 지오메트리 변형 없음</li>
+        <li><strong>Displacement</strong> — 메시를 실제로 밀어냄. 실루엣도 바뀜</li>
+        <li>렌더 시 연산 비용이 Bump/Normal보다 크지만 결과물 퀄리티가 압도적</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- AO -->
+  <div id="ao" class="section-header reveal">
+    <div class="section-num">🌑</div>
+    <div class="section-title">AO (Ambient Occlusion) <small>음영 표현</small></div>
+  </div>
+
+  <div class="ao-card reveal">
+    <div class="ao-demo">
+      <span>AO — 틈새·구석에 자연스러운 음영을 더해주는 효과</span>
+    </div>
+    <div class="ao-body">
+      <p>
+        <strong>Ambient Occlusion(주변 폐색)</strong>은 빛이 닿기 어려운 틈새·구석·오목한 부분에 어두운 음영을 추가해서
+        오브젝트가 훨씬 입체적이고 사실적으로 보이게 해주는 기법입니다.<br><br>
+        나무 재질 작업에서는 디스플레이스먼트 이미지를 Diffuse 이미지에 <strong>Multiply(곱하기) 방식으로 합성</strong>해
+        파인 균열 부분이 자연스럽게 어두워 보이도록 표현합니다.<br><br>
+        합성 결과가 너무 어두울 때는 <strong>Octane Gradient</strong>로 검정색 부분의 값을 올려 밝기를 조절합니다.
+      </p>
+    </div>
+  </div>
+
+  <!-- COLOR -->
+  <div id="color" class="section-header reveal">
+    <div class="section-num">🎨</div>
+    <div class="section-title">컬러 (Color) <small>재능 99% — 반드시 공부해야 하는 영역</small></div>
+  </div>
+
+  <div class="color-card reveal ripple-container">
+    <h3>🎨 컬러는 재능 99%</h3>
+    <p>
+      색감은 단순히 색을 고르는 것이 아니라, 빛·소재·분위기·감정까지 모두 포함합니다.<br>
+      <strong>무조건 공부해줘야 잘 쓸 수 있는 영역</strong>으로, 색채학부터 레퍼런스 분석, 실전 보정까지 꾸준한 연습이 필요합니다.
+    </p>
+    <div class="color-note">
+      💡 색상을 잘 다루는 CG 아티스트일수록 작업물의 완성도가 압도적으로 올라갑니다.<br>
+      드라마·영화 컬러그레이딩 레퍼런스를 많이 보고, 색채학 기초(색온도·보색·채도 관계)를 익혀두세요.
+    </div>
+  </div>
+
+  <!-- OCTANE GRADIENT -->
+  <div id="gradient" class="section-header reveal">
+    <div class="section-num">🌈</div>
+    <div class="section-title">Octane Gradient <small>이미지 명도를 분석해 색상값을 변경하는 노드</small></div>
+  </div>
+
+  <div class="grad-bar-wrap reveal">
+    <div style="font-size:15px; font-weight:700; margin-bottom:16px;">명도 범위 → 색상 매핑</div>
+    <div class="grad-bar"></div>
+    <div class="grad-markers">
+      <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+    </div>
+    <div class="grad-labels">
+      <span>검정 (0)</span><span></span><span>그레이 (1~99)</span><span></span><span>흰색 (100)</span>
+    </div>
+
+    <div class="oct-grad-demo">
+      <div class="oct-grad-item ripple-container">
+        <div class="oct-grad-bar" style="background:linear-gradient(90deg,#2d4a1e,#56ab2f,#a8e063,#fff9c4);"></div>
+        <div class="oct-grad-label">🌿 나무 색감 예시<br><small style="color:var(--text-light);">어두운 갈색 → 밝은 녹빛</small></div>
+      </div>
+      <div class="oct-grad-item ripple-container">
+        <div class="oct-grad-bar" style="background:linear-gradient(90deg,#3d1c02,#7b3f00,#c68642,#ffe0b2);"></div>
+        <div class="oct-grad-label">🪵 원목 색감 예시<br><small style="color:var(--text-light);">다크 브라운 → 밝은 베이지</small></div>
+      </div>
+      <div class="oct-grad-item ripple-container">
+        <div class="oct-grad-bar" style="background:linear-gradient(90deg,#000,#555,#aaa,#fff);"></div>
+        <div class="oct-grad-label">⬛ 기본 흑백<br><small style="color:var(--text-light);">명도 그대로 유지</small></div>
+      </div>
+    </div>
+
+    <div class="info-box" style="margin-top:16px;">
+      <h4>📌 Octane Gradient 활용 포인트</h4>
+      <ul>
+        <li>이미지의 <strong>명도 값(밝기)을 분석</strong>해서 원하는 색상으로 리매핑하는 노드</li>
+        <li>AO 합성 결과가 너무 어두울 때 → 왼쪽 검정 컬러피커 값을 올려 밝기 조절</li>
+        <li>Diffuse 색보정 단계에서 <strong>컬러피커 5개를 조정</strong>해 풍성한 나무 색감 표현</li>
+        <li>이미지 명도 → 원하는 색상으로 변환하는 LUT 역할을 한다고 이해하면 쉬움</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- WOOD WORKFLOW -->
+  <div id="workflow" class="section-header reveal">
+    <div class="section-num">🪵</div>
+    <div class="section-title">나무 노드 작업 순서 4단계 <small>Wood Material Node Workflow</small></div>
+  </div>
+
+  <div class="workflow reveal">
+
+    <!-- STEP 1 -->
+    <div class="wf-step">
+      <div class="wf-left">
+        <div class="wf-dot">1</div>
+        <div class="wf-connector"></div>
+      </div>
+      <div class="wf-content ripple-container">
+        <div class="wf-title">🧱 기본 베이스 잡기 <span class="wf-tag">Base Setup</span></div>
+        <div class="wf-desc">
+          <ul>
+            <li><strong>Diffuse</strong> 이미지 연결 — 나무 고유의 색과 무늬</li>
+            <li><strong>Normal Map</strong> 연결 — 나무결의 미세한 요철 표현</li>
+            <li><strong>Roughness Map</strong> 연결 — 광택이 있는 부분과 거친 부분 분리</li>
+          </ul>
+          <div class="wf-sub-note">
+            💡 PBR 텍스처 세트(Diffuse · Normal · Roughness · AO · Height)를 다운받아 사용하면 빠르게 베이스를 잡을 수 있습니다. Poly Haven, AmbientCG 등에서 무료 제공.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2 -->
+    <div class="wf-step">
+      <div class="wf-left">
+        <div class="wf-dot">2</div>
+        <div class="wf-connector"></div>
+      </div>
+      <div class="wf-content ripple-container">
+        <div class="wf-title">🗻 디스플레이스먼트 <span class="wf-tag">Displacement</span></div>
+        <div class="wf-desc">
+          <ul>
+            <li>디스플레이스먼트 이미지(Height Map) 연결</li>
+            <li>이미지 <strong>UV 스케일(크기)</strong> 조정 — 크랙·나뭇결 크기감 설정</li>
+            <li>합성을 통해 자연스러운 균열(크랙) 느낌 추가</li>
+          </ul>
+          <div class="wf-sub-note">
+            💡 이미지 단독 사용이 아닌 노이즈/합성이 포함될 경우 → <strong>Baking Texture 노드</strong>를 반드시 중간에 연결!<br>
+            LOD는 <strong>512~1024</strong>로 설정해 렌더 품질 확보.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 3 -->
+    <div class="wf-step">
+      <div class="wf-left">
+        <div class="wf-dot">3</div>
+        <div class="wf-connector"></div>
+      </div>
+      <div class="wf-content ripple-container">
+        <div class="wf-title">🌑 AO 표현하기 <span class="wf-tag">Ambient Occlusion</span></div>
+        <div class="wf-desc">
+          <ul>
+            <li>디스플레이스먼트 이미지 → Diffuse 이미지에 <strong>Multiply(곱하기)</strong>로 합성</li>
+            <li>균열·홈 부분이 자연스럽게 어두워져 입체감 극대화</li>
+            <li>결과가 너무 어두울 경우 → <strong>Octane Gradient</strong>로 검정 부분 값을 올려 밝기 조절</li>
+          </ul>
+          <div class="wf-sub-note">
+            💡 Multiply 합성은 밝은 부분은 유지하고 어두운 부분만 더 강조하는 방식입니다. 나무 홈·크랙에 그림자가 내려앉는 효과를 저비용으로 구현할 수 있습니다.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 4 -->
+    <div class="wf-step">
+      <div class="wf-left">
+        <div class="wf-dot">4</div>
+      </div>
+      <div class="wf-content ripple-container">
+        <div class="wf-title">🎨 Diffuse 색보정 <span class="wf-tag">Color Grading</span></div>
+        <div class="wf-desc">
+          <ul>
+            <li><strong>Octane Gradient 노드</strong> 연결</li>
+            <li>왼쪽 컬러피커 <strong>5개 포인트</strong>를 조정하여 나무 고유의 색감 표현</li>
+            <li>어두운 영역(그림자), 중간 톤, 밝은 부분(하이라이트)의 색상 각각 제어</li>
+          </ul>
+          <div class="wf-sub-note">
+            💡 레퍼런스 나무 사진을 옆에 띄워놓고 스포이드로 색을 뽑아 비교하면서 조정하는 것이 가장 정확합니다.<br>
+            색온도·채도·보색 관계를 의식하면서 조정하면 훨씬 풍성한 색감이 나옵니다.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUMMARY -->
+  <div class="highlight-box reveal" style="margin-top:8px;">
+    <h4>📋 나무 노드 워크플로우 요약</h4>
+    <ul>
+      <li><strong>1단계</strong> — Diffuse + Normal + Roughness 베이스 연결</li>
+      <li><strong>2단계</strong> — Displacement 이미지 → (Baking Texture 필요 시) → Displacement 노드 → Displacement 채널</li>
+      <li><strong>3단계</strong> — Displacement 이미지 × Diffuse 이미지 <strong>Multiply 합성</strong> → AO 표현, 너무 어두우면 Octane Gradient로 보정</li>
+      <li><strong>4단계</strong> — Octane Gradient 컬러피커 5개로 <strong>색감 최종 보정</strong></li>
+    </ul>
+  </div>
+
+</main>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <p>🌿 Octane 디스플레이스먼트 & 나무 노드 워크플로우 · 저녁반 2026.03.17</p>
+  <p style="margin-top:6px;">Made with ❤️ by <span>럭키</span></p>
+</footer>
+
+<script>
+  // RIPPLE
+  document.querySelectorAll('.ripple-container').forEach(el => {
+    el.addEventListener('click', function(e) {
+      const rect = this.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height) * 2;
+      const x = e.clientX - rect.left - size / 2;
+      const y = e.clientY - rect.top - size / 2;
+      const ripple = document.createElement('span');
+      ripple.classList.add('ripple');
+      ripple.style.cssText = `width:${size}px;height:${size}px;left:${x}px;top:${y}px;`;
+      this.appendChild(ripple);
+      ripple.addEventListener('animationend', () => ripple.remove());
+    });
+  });
+
+  // SCROLL REVEAL
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+        entry.target.querySelectorAll('.node-box, .wf-content, .oct-grad-item').forEach((c, i) => {
+          c.style.transitionDelay = `${i * 0.08}s`;
+        });
+      }
+    });
+  }, { threshold: 0.08 });
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+  // NAV ACTIVE
+  const sections = document.querySelectorAll('div[id]');
+  const navLinks = document.querySelectorAll('.nav a');
+  window.addEventListener('scroll', () => {
+    let current = '';
+    sections.forEach(sec => { if (window.scrollY >= sec.offsetTop - 100) current = sec.id; });
+    navLinks.forEach(a => {
+      const active = a.getAttribute('href') === '#' + current;
+      a.style.color = active ? 'var(--grad1)' : '';
+      a.style.borderBottomColor = active ? 'var(--grad1)' : 'transparent';
+    });
+  });
+</script>
+</body>
+</html>
